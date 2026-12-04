@@ -17,7 +17,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 st.set_page_config(page_title="QuantVest | PSX Edition", page_icon="📈", layout="wide")
 
-DATABASE_URL = os.getenv("DATABASE_URL") or st.secrets.get("DATABASE_URL", "sqlite:///quantvest.db")
+try:
+    STREAMLIT_DATABASE_URL = st.secrets.get("DATABASE_URL", "")
+except Exception:
+    STREAMLIT_DATABASE_URL = ""
+DATABASE_URL = os.getenv("DATABASE_URL") or STREAMLIT_DATABASE_URL or "sqlite:///quantvest.db"
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args=connect_args)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
