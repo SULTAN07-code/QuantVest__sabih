@@ -48,7 +48,7 @@ class DailyPrice(Base):
     price_date: Mapped[date] = mapped_column(Date, index=True)
     close: Mapped[Decimal] = mapped_column(Numeric(24, 8))
     source: Mapped[str] = mapped_column(String(80))
-    retrieved_at: Mapped[object] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 def db_session():
     db=SessionLocal()
