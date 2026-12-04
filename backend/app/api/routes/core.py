@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 import numpy as np
 import pandas as pd
@@ -39,7 +39,7 @@ class LedgerEntry(Base):
     tax: Mapped[Decimal] = mapped_column(Numeric(24, 6), default=0)
     reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 class DailyPrice(Base):
     __tablename__ = "daily_prices"
     __table_args__ = (UniqueConstraint("instrument_id", "price_date", name="uq_price_instrument_date"),)
@@ -172,13 +172,13 @@ def price_matrix(db,symbols,start=None,end=None):
     frame=frame[symbols].dropna()
     if len(frame)<2: raise HTTPException(422,"Insufficient aligned price history")
     return frame
-def metrics(r):
+def metrics(r, risk_free_rate=0.12):
     r=r.dropna().astype(float)
     if len(r)<2: raise ValueError("At least two return observations required")
-    vol=float(r.std(ddof=1)*np.sqrt(252)); rf=(1.0)**(1/252)-1
+    vol=float(r.std(ddof=1)*np.sqrt(252)); rf=(1+risk_free_rate)**(1/252)-1
     wealth=(1+r).cumprod(); dd=wealth/wealth.cummax()-1; var=float(np.quantile(r,.05))
     return {"observations":len(r),"annualized_return":float((1+r).prod()**(252/len(r))-1),
-        "annualized_volatility":vol,"sharpe_ratio":float(r.mean()/r.std(ddof=1)*np.sqrt(252)) if r.std(ddof=1)>0 else None,
+        "annualized_volatility":vol,"sharpe_ratio":float((r.mean()-rf)/r.std(ddof=1)*np.sqrt(252)) if r.std(ddof=1)>0 else None,
         "max_drawdown":float(dd.min()),"historical_var_95":var,"historical_cvar_95":float(r[r<=var].mean())}
 @router.post("/optimizer/markowitz")
 def optimize(p:OptimizeIn,db:Session=Depends(db_session)):
