@@ -1,58 +1,50 @@
-import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, BriefcaseBusiness, CircleDollarSign, Database, Gauge, Search, ShieldAlert, Wallet } from "lucide-react";
+"use client";
+import { useEffect, useState, FormEvent } from "react";
+import { Activity, BriefcaseBusiness, Database, ShieldAlert, Wallet, RefreshCw, Plus } from "lucide-react";
 
-const stats = [
-  { label: "Portfolio value", value: "—", note: "Connect or create a portfolio", icon: BriefcaseBusiness },
-  { label: "Available cash", value: "—", note: "No ledger configured", icon: Wallet },
-  { label: "Daily P&L", value: "—", note: "Awaiting verified prices", icon: Activity },
-  { label: "Portfolio return", value: "—", note: "No performance history", icon: CircleDollarSign },
-];
-
-const nav = ["Overview", "Live Market", "Stock Research", "Portfolios", "Optimizer", "Risk Lab", "Backtesting", "Reports", "Data & Settings"];
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+type Portfolio = {id:number;name:string;currency:string};
+type Instrument = {id:number;symbol:string;name:string;sector?:string|null;source:string};
 
 export default function Home() {
-  return (
-    <main className="shell">
-      <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">Q</div><div><strong>QuantVest</strong><span>PSX EDITION</span></div></div>
-        <div className="workspace-label">WORKSPACE</div>
-        <nav>{nav.map((item, i) => <a className={i === 0 ? "nav-item active" : "nav-item"} href="#" key={item}><span className="nav-dot" />{item}</a>)}</nav>
-        <div className="sidebar-bottom"><div className="mode-indicator"><span /> DEVELOPMENT MODE</div><small>Build 0.1.0 · Foundation</small></div>
-      </aside>
-
-      <section className="content">
-        <header className="topbar">
-          <div className="crumb">Workspace <span>/</span> <b>Overview</b></div>
-          <div className="top-actions"><div className="market-status"><i /> DATA NOT CONNECTED</div><button className="icon-button" aria-label="Search"><Search size={17}/></button><div className="avatar">QV</div></div>
-        </header>
-
-        <div className="page-heading">
-          <div><div className="eyebrow">PORTFOLIO INTELLIGENCE</div><h1>Overview</h1><p>Your PSX investment workspace, all in one place.</p></div>
-          <button className="primary-button" disabled title="Portfolio creation is scheduled for the portfolio-core phase">＋ New portfolio</button>
-        </div>
-
-        <div className="notice"><ShieldAlert size={18}/><div><b>Foundation environment</b><span>Market data is not connected. No live prices, investment returns or portfolio values are being displayed.</span></div><em>DEVELOPMENT</em></div>
-
-        <div className="stats-grid">
-          {stats.map(({label,value,note,icon:Icon}) => <article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={18}/></div><strong>{value}</strong><small>{note}</small></article>)}
-        </div>
-
-        <div className="main-grid">
-          <article className="panel performance">
-            <div className="panel-heading"><div><h2>Portfolio performance</h2><p>Performance history will appear after ledger and valuation are implemented.</p></div><span className="tag">NO DATA</span></div>
-            <div className="empty-chart"><div className="chart-icon"><BarChart3 size={25}/></div><b>No performance series yet</b><span>Connect verified market data and record portfolio transactions to begin.</span><div className="chart-line"><i/><i/><i/><i/><i/><i/><i/></div></div>
-          </article>
-          <article className="panel allocation">
-            <div className="panel-heading"><div><h2>Asset allocation</h2><p>Actual holdings and cash</p></div><span className="tag">NOT SET UP</span></div>
-            <div className="allocation-empty"><div className="donut"><div><BriefcaseBusiness size={22}/></div></div><b>No portfolio selected</b><span>Allocation will be calculated from the auditable ledger.</span></div>
-          </article>
-        </div>
-
-        <div className="lower-grid">
-          <article className="panel"><div className="panel-heading"><div><h2>Market watch</h2><p>PSX instruments with verified coverage</p></div><span className="tag">DISCONNECTED</span></div><div className="table-empty"><Database size={20}/><span>Instrument universe has not been loaded.</span></div></article>
-          <article className="panel"><div className="panel-heading"><div><h2>Risk snapshot</h2><p>Historical risk diagnostics</p></div><Gauge size={18}/></div><div className="risk-empty"><ArrowUpRight size={18}/><span>Risk metrics unavailable until valid return observations exist.</span></div></article>
-        </div>
-        <footer>QuantVest PSX Edition <span>Analytical decision support · Not a brokerage or order execution system</span></footer>
-      </section>
-    </main>
-  );
+  const [status,setStatus]=useState("Checking API…");
+  const [portfolios,setPortfolios]=useState<Portfolio[]>([]);
+  const [instruments,setInstruments]=useState<Instrument[]>([]);
+  const [name,setName]=useState("");
+  const [symbol,setSymbol]=useState("");
+  const [instrumentName,setInstrumentName]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function refresh(){
+    try{
+      const [h,p,i]=await Promise.all([fetch(API+"/api/v1/health"),fetch(API+"/api/v1/portfolios"),fetch(API+"/api/v1/instruments")]);
+      if(!h.ok||!p.ok||!i.ok) throw new Error("API returned an error response");
+      setStatus("API connected · prices not connected");
+      setPortfolios(await p.json()); setInstruments(await i.json()); setError("");
+    }catch(e){setStatus("API unavailable");setError(e instanceof Error?e.message:"Could not reach API");}
+  }
+  useEffect(()=>{void refresh();},[]);
+  async function submitPortfolio(e:FormEvent){
+    e.preventDefault(); if(!name.trim())return; setBusy(true);setError("");
+    try{const r=await fetch(API+"/api/v1/portfolios",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name})});if(!r.ok)throw new Error(await r.text());setName("");await refresh();}
+    catch(e){setError(e instanceof Error?e.message:"Portfolio could not be created");}finally{setBusy(false);}
+  }
+  async function submitInstrument(e:FormEvent){
+    e.preventDefault();if(!symbol.trim()||!instrumentName.trim())return;setBusy(true);setError("");
+    try{const r=await fetch(API+"/api/v1/instruments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,name:instrumentName})});if(!r.ok)throw new Error(await r.text());setSymbol("");setInstrumentName("");await refresh();}
+    catch(e){setError(e instanceof Error?e.message:"Instrument could not be added");}finally{setBusy(false);}
+  }
+  return <main className="shell">
+    <aside className="sidebar"><div className="brand"><div className="brand-mark">Q</div><div><strong>QuantVest</strong><span>PSX EDITION</span></div></div><div className="workspace-label">WORKSPACE</div><nav>{["Overview","Market Data","Instruments","Portfolios","Optimizer","Risk Lab","Backtesting","Data & Settings"].map((x,i)=><a key={x} className={i===0?"nav-item active":"nav-item"} href="#workspace"><span className="nav-dot"/>{x}</a>)}</nav><div className="sidebar-bottom"><div className="mode-indicator"><span/> DEVELOPMENT MODE</div><small>Build 0.2.0 · API core</small></div></aside>
+    <section className="content"><header className="topbar"><div className="crumb">Workspace <span>/</span> <b>Overview</b></div><div className="top-actions"><div className="market-status"><i/> {status.toUpperCase()}</div><button className="icon-button" onClick={()=>void refresh()} aria-label="Refresh"><RefreshCw size={16}/></button><div className="avatar">QV</div></div></header>
+    <div className="page-heading"><div><div className="eyebrow">PORTFOLIO INTELLIGENCE</div><h1>Overview</h1><p>Your PSX investment research workspace.</p></div><span className="tag">DEVELOPMENT BUILD</span></div>
+    <div className="notice"><ShieldAlert size={18}/><div><b>Market data is not connected</b><span>No live prices are supplied. Add instruments and use a verified, licensed price source before running portfolio analytics.</span></div><em>NO LIVE DATA</em></div>
+    {error&&<div className="error-banner" role="alert">{error}</div>}
+    <div className="stats-grid"><article className="stat-card"><div className="stat-top"><span>Portfolios</span><BriefcaseBusiness size={18}/></div><strong>{portfolios.length}</strong><small>Created in this workspace</small></article><article className="stat-card"><div className="stat-top"><span>Instrument master</span><Database size={18}/></div><strong>{instruments.length}</strong><small>Manually registered symbols</small></article><article className="stat-card"><div className="stat-top"><span>Available cash</span><Wallet size={18}/></div><strong>—</strong><small>Record ledger deposits first</small></article><article className="stat-card"><div className="stat-top"><span>Market connection</span><Activity size={18}/></div><strong>Off</strong><small>No provider configured</small></article></div>
+    <div className="lower-grid" id="workspace">
+      <article className="panel"><div className="panel-heading"><div><h2>Create a portfolio</h2><p>Start a PKR portfolio ledger.</p></div><span className="tag">PKR</span></div><form className="inline-form" onSubmit={submitPortfolio}><input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Long-term PSX portfolio" maxLength={120}/><button className="primary-button" disabled={busy||!name.trim()}><Plus size={14}/> Create</button></form><div className="data-list">{portfolios.length?portfolios.map(p=><div className="data-row" key={p.id}><b>{p.name}</b><span>#{p.id} · {p.currency}</span></div>):<div className="table-empty">No portfolios created yet.</div>}</div></article>
+      <article className="panel"><div className="panel-heading"><div><h2>Add PSX instrument</h2><p>Manual master entry; no price is inferred.</p></div><span className="tag">MANUAL</span></div><form className="stack-form" onSubmit={submitInstrument}><input value={symbol} onChange={e=>setSymbol(e.target.value.toUpperCase())} placeholder="Ticker symbol e.g. OGDC" maxLength={24}/><input value={instrumentName} onChange={e=>setInstrumentName(e.target.value)} placeholder="Company / instrument name" maxLength={200}/><button className="primary-button" disabled={busy||!symbol.trim()||!instrumentName.trim()}><Plus size={14}/> Add instrument</button></form><div className="data-list">{instruments.slice(0,6).map(x=><div className="data-row" key={x.id}><b>{x.symbol}</b><span>{x.name}</span></div>)}{!instruments.length&&<div className="table-empty">Instrument master is empty.</div>}</div></article>
+    </div>
+    <footer>QuantVest PSX Edition <span>Research and decision support · Not a broker · No order execution</span></footer>
+    </section></main>;
 }
