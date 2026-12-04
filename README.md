@@ -1,43 +1,44 @@
 # QuantVest PSX Edition
 
-A separate PSX-focused portfolio research application built with **Next.js + TypeScript**, **FastAPI/Python**, and **PostgreSQL**.
+**Python + Streamlit** portfolio research app focused on Pakistan Stock Exchange equities and PKR portfolios.
 
-## Start locally
+## Run locally
 
-1. Install Docker Desktop and start it.
-2. Copy `.env.example` to `.env`.
-3. Change the placeholder database password in `.env` and make the `DATABASE_URL` password match.
-4. From the repository root, run `docker compose up --build`.
-5. Open:
-   - Web app: http://localhost:3000
-   - API documentation: http://localhost:8000/docs
-   - Health endpoint: http://localhost:8000/api/v1/health
+1. Install Python 3.11 or newer.
+2. In the repository root, install dependencies:
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+3. Start the app:
+   ```bash
+   python -m streamlit run app.py
+   ```
+4. Streamlit opens QuantVest in your browser.
 
-Stop with `docker compose down`. Use `docker compose down -v` only if you intentionally want to erase the local database volume.
+No Docker, Node.js, Next.js, or separate FastAPI server is required.
 
-## Implemented API
+## Deploy on Streamlit Community Cloud
 
-All routes are under `/api/v1`:
+1. Push this repository to GitHub.
+2. In Streamlit Community Cloud, choose **Create app**.
+3. Select this repository, branch `main`, and file path `app.py`.
+4. Deploy. The app installs packages from root `requirements.txt`.
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET / POST | `/instruments` | List and manually register PSX instruments |
-| GET / POST | `/portfolios` | List and create PKR portfolios |
-| GET | `/portfolios/{id}/snapshot` | Cash, holdings and valuation completeness |
-| GET / POST | `/portfolios/{id}/ledger` | Append/list portfolio ledger events |
-| POST | `/prices` | Store a sourced closing-price observation |
-| POST | `/optimizer/markowitz` | Long-only min-variance and max-Sharpe allocations |
-| GET | `/risk/{symbol}` | Historical risk/return metrics |
-| POST | `/backtest/buy-and-hold` | Equal-weight buy-and-hold historical illustration |
+## Included features
 
-See [docs/OPERATIONS.md](docs/OPERATIONS.md) for request semantics, calculations and limitations.
+- PSX instrument master (manual ticker registration)
+- PKR portfolios and append-only ledger for deposits, withdrawals, buys, sells, fees, taxes, dividends, splits and adjustments
+- Cash and long-only holdings checks
+- Manually sourced daily closing prices with source labels
+- Portfolio valuation with explicit incomplete-price handling
+- Long-only Markowitz minimum-variance and maximum-Sharpe optimizer
+- Annualized return/volatility, Sharpe ratio, max drawdown, historical VaR and CVaR
+- Equal-weight historical backtest illustration
 
-## Data integrity
+## Data and limitations
 
-No PSX market-data provider is configured and no price history is bundled. Import only observations you are authorized to use and retain their source labels. Missing history is rejected; missing latest holding prices make portfolio valuation incomplete rather than inventing a value.
+QuantVest does **not** bundle live PSX prices or connect to a broker. Enter only verified prices you are authorized to use. Missing price history is rejected rather than fabricated. Optimizer requires at least 30 aligned daily return observations and uses arithmetic daily returns, sample covariance and 252-session annualization. The equal-weight backtest is illustrative and does not simulate rebalancing, fees, taxes, slippage, corporate actions or PSX trading rules.
 
-The ledger is append-only through the API and uses decimal database fields. It is not yet a full double-entry, tax-lot or audited performance accounting engine. Analytics assume 252 trading sessions; optimizer uses arithmetic daily returns and sample covariance. Backtesting currently excludes rebalancing, fees, taxes, slippage, corporate actions and PSX trading-rule simulation.
+The app defaults to a local SQLite file (`quantvest.db`). Streamlit Community Cloud's app filesystem is not a reliable permanent database. For persistent cloud data, provision a managed PostgreSQL database and add a `DATABASE_URL` secret in the app's Streamlit secrets/environment configuration. Do not commit credentials or secrets.
 
-## Important security status
-
-This remains a **local development build**. It has no authentication/authorization or user isolation; do not expose it to the public internet. Development schema bootstrap uses SQLAlchemy `create_all`; production requires reviewed Alembic migrations, security hardening, backups, monitoring, data licensing validation and independent financial QA. No broker integration or trade execution is present.
+This is a research/educational application, not investment advice. It has no authentication, multi-user isolation, or trade execution. Do not expose sensitive personal financial records in a public deployment.
