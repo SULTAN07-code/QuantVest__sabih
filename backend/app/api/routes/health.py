@@ -15,6 +15,6 @@ def health() -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="quantvest-psx-api",
-        stage="foundation-scaffold",
+        stage="development-api",
         database="not_checked",
     )

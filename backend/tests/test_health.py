@@ -8,5 +8,5 @@ def test_health_endpoint_reports_scaffold_state():
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["stage"] == "foundation-scaffold"
+    assert body["stage"] == "development-api"
     assert body["database"] == "not_checked"
