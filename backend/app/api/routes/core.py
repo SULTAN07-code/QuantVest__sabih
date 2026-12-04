@@ -118,9 +118,35 @@ def append_ledger(pid:int,p:LedgerIn,db:Session=Depends(db_session)):
     if event not in {"deposit","withdrawal","buy","sell","fee","tax","dividend","split","adjustment"}: raise HTTPException(422,"Unsupported event type")
     inst=db.query(Instrument).filter_by(symbol=p.instrument_symbol.upper().strip()).first() if p.instrument_symbol else None
     if p.instrument_symbol and not inst: raise HTTPException(404,"Instrument missing from instrument master")
-    if event in {"buy","sell"} and (not inst or p.quantity_delta==0): raise HTTPException(422,"Trade requires symbol and non-zero quantity")
-    if event=="buy" and p.quantity_delta<=0: raise HTTPException(422,"Buy quantity must be positive")
-    if event=="sell" and p.quantity_delta>=0: raise HTTPException(422,"Sell quantity must be negative")
+    if p.fees < 0 or p.tax < 0:
+        raise HTTPException(422,"Fees and tax must be non-negative")
+    if event in {"buy","sell"} and (not inst or p.quantity_delta==0):
+        raise HTTPException(422,"Trade requires symbol and non-zero quantity")
+    if p.quantity_delta != 0 and not inst:
+        raise HTTPException(422,"A non-zero quantity change requires an instrument symbol")
+    if event=="buy" and (p.quantity_delta<=0 or p.cash_delta>=0):
+        raise HTTPException(422,"Buy requires positive quantity and negative cash_delta")
+    if event=="sell" and (p.quantity_delta>=0 or p.cash_delta<=0):
+        raise HTTPException(422,"Sell requires negative quantity and positive cash_delta")
+    if event=="deposit" and p.cash_delta<=0:
+        raise HTTPException(422,"Deposit cash_delta must be positive")
+    if event=="withdrawal" and p.cash_delta>=0:
+        raise HTTPException(422,"Withdrawal cash_delta must be negative")
+    if event in {"fee","tax"} and p.cash_delta>=0:
+        raise HTTPException(422,"Fee/tax cash_delta must be negative")
+    if event=="dividend" and p.cash_delta<=0:
+        raise HTTPException(422,"Dividend cash_delta must be positive")
+    if event=="split" and p.cash_delta!=0:
+        raise HTTPException(422,"Split event must not change cash")
+    # Prevent accidental short positions and overdrafts in this long-only, cash-funded MVP.
+    prior=db.query(LedgerEntry).filter_by(portfolio_id=pid).all()
+    cash_before=sum((Decimal(x.cash_delta) for x in prior),Decimal(0))
+    if cash_before + p.cash_delta < 0:
+        raise HTTPException(422,"Insufficient cash; record a deposit before this event")
+    if inst and p.quantity_delta:
+        qty_before=sum((Decimal(x.quantity_delta) for x in prior if x.instrument_id==inst.id),Decimal(0))
+        if qty_before + p.quantity_delta < 0:
+            raise HTTPException(422,"Sale/adjustment would create a negative holding")
     row=LedgerEntry(portfolio_id=pid,instrument_id=inst.id if inst else None,event_type=event,trade_date=p.trade_date,
         quantity_delta=p.quantity_delta,cash_delta=p.cash_delta,fees=p.fees,tax=p.tax,reference=p.reference,notes=p.notes)
     db.add(row); db.commit(); db.refresh(row); return {"id":row.id,"message":"Appended; ledger entries are immutable through this API"}
